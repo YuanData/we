@@ -1,0 +1,1745 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>指標總覽</title>
+<link id="favicon" rel="icon" type="image/svg+xml" href="data:,">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/weather-icons/2.0.12/css/weather-icons.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+body {
+    font-family: Arial, "Microsoft JhengHei", sans-serif;
+    color: #555;
+    background: #fff;
+    -webkit-text-size-adjust: 100%;
+}
+
+#panels {
+    height: 100vh;
+    height: 100dvh;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+        env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.panel {
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 6px 12px 4px;
+}
+
+.panel + .panel {
+    border-top: 1px solid #cfcfcf;
+}
+
+.panel-head {
+    flex: 0 0 30px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-right: 40px;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+/* 區域符號到圖例結尾整段都可以點 */
+.mode-toggle {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 30px;
+    padding: 0 8px 0 3px;
+    border: 0;
+    background: none;
+    color: #444;
+    font: inherit;
+    cursor: pointer;
+}
+
+.area-icon {
+    width: 24px;
+    height: 24px;
+    color: #317da1;
+}
+
+body.plain .area-icon {
+    color: #6b7178;
+}
+
+.legend {
+    display: flex;
+    gap: 14px;
+}
+
+/* 普通模式看不到圖例，但保留寬度，點擊範圍不變 */
+body.plain .legend {
+    visibility: hidden;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.legend-line {
+    width: 16px;
+    border-top: 2px solid;
+}
+
+/* 手機直式：四個圖例要排得下 */
+@media (max-width: 650px) {
+    .mode-toggle, .legend {
+        gap: 7px;
+    }
+
+    .legend-item {
+        gap: 3px;
+    }
+
+    .legend-line {
+        width: 10px;
+    }
+}
+
+.status {
+    color: #c44;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chart-row {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+.y-axis {
+    flex: 0 0 28px;
+    position: relative;
+    font-size: 10px;
+}
+
+.y-axis span {
+    position: absolute;
+    right: 3px;
+    transform: translateY(-50%);
+}
+
+.scroller {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+
+body.scroll-mode .scroller {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;           /* 捲軸會蓋住日期列 */
+}
+
+body.scroll-mode .scroller::-webkit-scrollbar {
+    display: none;
+}
+
+.canvas-box {
+    position: relative;
+    width: 100%;
+    height: 100%;
+}
+
+canvas {
+    display: block;
+}
+
+#menu-button {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + 6px);
+    right: calc(env(safe-area-inset-right) + 10px);
+    width: 32px;
+    height: 28px;
+    border: 1px solid #d5d9dd;
+    border-radius: 6px;
+    background: #fff;
+    color: #666;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+#menu {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + 40px);
+    right: calc(env(safe-area-inset-right) + 10px);
+    z-index: 3;
+    min-width: 190px;
+    padding: 6px 12px;
+    border: 1px solid #d5d9dd;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+    font-size: 13px;
+}
+
+#menu[hidden], #tooltip[hidden], #color-key[hidden] {
+    display: none;
+}
+
+#menu label, #menu summary {
+    padding: 7px 0;
+    cursor: pointer;
+}
+
+#menu label {
+    display: block;
+}
+
+.key-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0 2px 16px;
+}
+
+.key-item i {
+    width: 18px;
+    height: 3px;
+}
+
+#tooltip {
+    position: fixed;
+    z-index: 2;
+    padding: 7px 10px;
+    border-radius: 6px;
+    background: rgba(30, 34, 40, 0.9);
+    color: #fff;
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: nowrap;
+    pointer-events: none;
+}
+</style>
+</head>
+
+<body class="plain">
+
+<main id="panels"></main>
+
+<button id="menu-button" type="button" aria-label="更多功能" aria-expanded="false">⋯</button>
+
+<div id="menu" hidden>
+    <label><input type="checkbox" id="option-temp"> <span id="option-temp-text"></span></label>
+    <label><input type="checkbox" id="option-plain"> 普通模式（空白鍵）</label>
+    <details id="color-key">
+        <summary>顏色對照</summary>
+        <div id="color-key-list"></div>
+    </details>
+</div>
+
+<div id="tooltip" hidden></div>
+
+<script>
+"use strict";
+
+/* =========================================================
+   1. 設定
+========================================================= */
+
+const DATA_BASE =
+    "https://cwaopendata.s3.ap-northeast-1.amazonaws.com/Forecast/";
+
+const DATA_3D = DATA_BASE + "F-D0047-069.json";
+const DATA_7D = DATA_BASE + "F-D0047-071.json";
+
+const AREAS = [
+    {
+        name: "土城區",
+        label: "區域 1",
+        icon: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>' +
+            '<path d="M10 20v-6h4v6"/>'
+    },
+    {
+        name: "新莊區",
+        label: "區域 2",
+        icon: '<path d="M3 21h18"/><path d="M5 21V4h10v17"/>' +
+            '<path d="M15 9h4v12"/>' +
+            '<path d="M8 8h1M11 8h1M8 12h1M11 12h1M8 16h1M11 16h1"/>'
+    }
+];
+
+const HOUR = 3600 * 1000;
+const DAY = 24 * HOUR;
+const TZ_OFFSET = 8 * HOUR;          // 台北時間，沒有日光節約時間
+
+const MAX_DAYS = 8;                  // 橫軸最多 8 天
+const BREAK_HOURS = 96;              // 前 4 天是寬段
+const WIDE_RATIO = 0.65;             // 寬段占橫軸寬度
+const UNITS = 1000;                  // 橫軸座標總長
+
+const SCROLL_DAY_PX = 192;           // 手機：每天的寬度，3 小時 = 24px
+const SCROLL_QUERY =
+    "(max-width: 650px), (pointer: coarse) and (max-height: 500px)";
+
+const PAD_TOP = 24;
+const PAD_LEFT = 10;
+const PAD_RIGHT = 14;
+const PAD_BOTTOM = 36;               // 時間列 + 日期列
+const Y_LABEL_MAX = 40;              // 刻度數字只顯示到 40 度以下
+const BAND_DEGREES = 5;             // 最上面一格是天氣圖示區
+const ICON_LEVELS = [0.18, 0.47, 0.76]; // 圖示區內高、中、低三層的位置
+const HEADROOM_PX = 18;              // 最高值與圖示區之間要留的空間（數字）
+const FOOTROOM_PX = 22;              // 最低值下方要留的空間（數字）
+
+/* 夜晚灰底：左右邊界是 S 曲線 */
+const NIGHT_COLOR = "#f3f4f6";
+const TWILIGHT_HOURS = 2;            // 曲線在 18:00、06:00 前後各占幾小時
+const EDGE_SOFT_PX = 6;              // 邊緣漸層寬度
+const EDGE_LAYERS = 6;
+
+const REFRESH_MS = 30 * 60 * 1000;
+const SETTINGS_KEY = "npwd-local-settings";
+const WEEKDAYS = "日一二三四五六";
+
+const RAIN_COLOR = "#2478bf";
+const HOUR_DAY_COLOR = "#333333";
+const HOUR_NIGHT_COLOR = "#8a9bb8";
+
+/* 圖示碼位來自 weather-icons 2.0.12；level：0 高、1 中、2 低 */
+const WEATHER_STYLES = {
+    sunny: { level: 0, day: ["", "#F39A24"], night: ["", "#E3AE22"] },
+    mostlySunny: { level: 0, day: ["", "#E58E2C"], night: ["", "#8E8FBE"] },
+    cloudy: { level: 1, day: ["", "#8C9BAA"], night: ["", "#7385B3"] },
+    overcast: { level: 1, day: ["", "#7F8C99"], night: ["", "#7F8C99"] },
+    showers: { level: 2, day: ["", "#2478BF"], night: ["", "#2478BF"] },
+    rain: { level: 2, day: ["", "#2478BF"], night: ["", "#2478BF"] },
+    thunder: { level: 2, day: ["", "#7352BE"], night: ["", "#7352BE"] },
+    fog: { level: 1, day: ["", "#A89F8F"], night: ["", "#A89F8F"] }
+};
+
+/* apparent = 體感溫度；temp = 溫度 */
+const COLORS = {
+    apparent: { line: "#bcc1c7", text: "#4a5056" },
+    temp: { line: "#ee8a2b", text: "#b8620f" }
+};
+
+const NOW_COLOR = "#3b8fd4";         // 現在時間線
+
+/* 降雨機率短線：越高、越深表示機率越高 */
+const POP_RGB = "59, 143, 212";
+const POP_ALPHA_MIN = 0.1;           // 10% 以下：很淡
+const POP_ALPHA_MAX = 0.85;          // 100%
+const POP_WIDTH = 32;                // 短線最長
+const POP_THICKNESS = 3;
+
+const MODES = {
+    icon: {
+        title: "天氣預報",
+        unit: "°C",
+        favicon:
+            "<circle cx='24' cy='23' r='13' fill='#FFB52E'/>" +
+            "<path d='M19 49h30a10 10 0 0 0 0-20 15 15 0 0 0-28-3 12 12 0 0 0-2 23Z' " +
+            "fill='#DCE8F5' stroke='#B7CBE0' stroke-width='2'/>"
+    },
+    plain: {
+        title: "指標總覽",
+        unit: "",
+        favicon:
+            "<path fill='#5b6b7c' d='M8 34h12v22H8zM26 18h12v38H26zM44 8h12v48H44z'/>"
+    }
+};
+
+/* =========================================================
+   2. 時間與橫軸座標
+========================================================= */
+
+function taipei(timestamp) {
+    const date = new Date(timestamp + TZ_OFFSET);
+
+    return {
+        month: date.getUTCMonth() + 1,
+        date: date.getUTCDate(),
+        weekday: WEEKDAYS[date.getUTCDay()],
+        hour: date.getUTCHours()
+    };
+}
+
+const pad2 = number => String(number).padStart(2, "0");
+
+const formatDate = timestamp => {
+    const t = taipei(timestamp);
+    return `${t.month}/${t.date}(${t.weekday})`;
+};
+
+const formatClock = timestamp => `${pad2(taipei(timestamp).hour)}:00`;
+
+/* 台北時間當天 00:00 */
+function getMidnight(timestamp) {
+    return Math.floor((timestamp + TZ_OFFSET) / DAY) * DAY - TZ_OFFSET;
+}
+
+/* 橫軸原點：今天 06:00；06:00 之前開頁時用昨天 06:00 */
+function getOrigin(now) {
+    const sixAm = getMidnight(now) + 6 * HOUR;
+    return now < sixAm ? sixAm - DAY : sixAm;
+}
+
+/* 往前取到 06:00 或 18:00 */
+function floorHalfDay(timestamp) {
+    const base = 6 * HOUR - TZ_OFFSET;
+    return Math.floor((timestamp - base) / (12 * HOUR)) * 12 * HOUR + base;
+}
+
+function isNight(timestamp) {
+    const hour = taipei(timestamp).hour;
+    return hour >= 18 || hour < 6;
+}
+
+/*
+ * axis = { origin, hours, split }
+ * split = true：寬段與窄段比例不同（桌機）；false：每小時等寬
+ */
+function toUnit(timestamp, axis) {
+    const hours = (timestamp - axis.origin) / HOUR;
+
+    if (!axis.split) return hours / axis.hours * UNITS;
+
+    const wide = WIDE_RATIO * UNITS;
+
+    return hours <= BREAK_HOURS
+        ? hours / BREAK_HOURS * wide
+        : wide + (hours - BREAK_HOURS) /
+            (axis.hours - BREAK_HOURS) * (UNITS - wide);
+}
+
+function fromUnit(unit, axis) {
+    if (!axis.split) {
+        return axis.origin + unit / UNITS * axis.hours * HOUR;
+    }
+
+    const wide = WIDE_RATIO * UNITS;
+
+    const hours = unit <= wide
+        ? unit / wide * BREAK_HOURS
+        : BREAK_HOURS + (unit - wide) /
+            (UNITS - wide) * (axis.hours - BREAK_HOURS);
+
+    return axis.origin + hours * HOUR;
+}
+
+/* 右邊整天沒有資料就不畫；兩區取資料最晚的那一區 */
+function axisHours(seriesList, origin) {
+    const dataEnd = Math.max(
+        -Infinity,
+        ...seriesList.flatMap(series => [
+            ...series.hourly.map(item => item.start),
+            ...series.periods.map(item => item.end),
+            ...series.week.map(item => item.end)
+        ])
+    );
+
+    const days = Number.isFinite(dataEnd)
+        ? Math.ceil((dataEnd - origin) / DAY)
+        : MAX_DAYS;
+
+    return Math.min(MAX_DAYS, Math.max(1, days)) * 24;
+}
+
+/* =========================================================
+   3. 資料解析
+========================================================= */
+
+function findLocation(json, name) {
+    const list = json?.cwaopendata?.Dataset?.Locations?.Location ?? [];
+    return list.find(item => item.LocationName === name);
+}
+
+function readElement(location, name) {
+    const element = (location?.WeatherElement ?? [])
+        .find(item => item.ElementName === name);
+
+    return (element?.Time ?? [])
+        .map(time => {
+            const raw = time.ElementValue;
+
+            return {
+                start: Date.parse(time.StartTime ?? time.DataTime),
+                end: Date.parse(time.EndTime ?? time.DataTime),
+                value: (Array.isArray(raw) ? raw[0] : raw) ?? {}
+            };
+        })
+        .filter(item => Number.isFinite(item.start))
+        .sort((a, b) => a.start - b.start);
+}
+
+function toNumber(raw) {
+    if (raw === undefined || raw === null || String(raw).trim() === "") {
+        return null;
+    }
+
+    const number = Number(raw);
+    return Number.isFinite(number) ? number : null;
+}
+
+/* 依開始時間把多個欄位併成一筆 */
+function mergeElements(location, fields) {
+    const map = new Map();
+
+    for (const [target, elementName, key] of fields) {
+        for (const item of readElement(location, elementName)) {
+            if (!map.has(item.start)) {
+                map.set(item.start, { start: item.start, end: item.end });
+            }
+
+            const raw = item.value[key];
+
+            map.get(item.start)[target] =
+                target === "weather" || target === "code"
+                    ? String(raw ?? "")
+                    : toNumber(raw);
+        }
+    }
+
+    return [...map.values()].sort((a, b) => a.start - b.start);
+}
+
+function buildSeries(location3, location7) {
+    const hourly = mergeElements(location3, [
+        ["apparent", "體感溫度", "ApparentTemperature"],
+        ["temp", "溫度", "Temperature"]
+    ]);
+
+    const periods = mergeElements(location3, [
+        ["weather", "天氣現象", "Weather"],
+        ["code", "天氣現象", "WeatherCode"],
+        ["pop", "3小時降雨機率", "ProbabilityOfPrecipitation"]
+    ]);
+
+    const cover = Math.max(
+        -Infinity,
+        ...hourly.map(item => item.start),
+        ...periods.map(item => item.end)
+    );
+
+    /* 交接點：72 小時資料結束時間往前取到 06:00 或 18:00 */
+    const boundary = Number.isFinite(cover)
+        ? floorHalfDay(cover)
+        : -Infinity;
+
+    /* 一週段：白天取最高值，晚上取最低值 */
+    const week = mergeElements(location7, [
+        ["appMax", "最高體感溫度", "MaxApparentTemperature"],
+        ["appMin", "最低體感溫度", "MinApparentTemperature"],
+        ["tempMax", "最高溫度", "MaxTemperature"],
+        ["tempMin", "最低溫度", "MinTemperature"],
+        ["weather", "天氣現象", "Weather"],
+        ["code", "天氣現象", "WeatherCode"],
+        ["pop", "12小時降雨機率", "ProbabilityOfPrecipitation"]
+    ])
+        .filter(item => item.end > boundary)
+        .map(item => {
+            const start = Math.max(item.start, boundary);
+            const night = isNight(start);
+
+            return {
+                start,
+                end: item.end,
+                night,
+                apparent: (night ? item.appMin : item.appMax) ?? null,
+                temp: (night ? item.tempMin : item.tempMax) ?? null,
+                weather: item.weather,
+                code: item.code,
+                pop: item.pop
+            };
+        });
+
+    return {
+        boundary,
+        hourly: hourly.filter(item => item.start < boundary),
+        periods: periods
+            .filter(item => item.start < boundary)
+            .map(item => ({ ...item, end: Math.min(item.end, boundary) })),
+        week
+    };
+}
+
+/* 只保留橫軸範圍內的資料，跨界的區段裁到邊界 */
+function clipToAxis(series, axis) {
+    const { origin } = axis;
+    const end = origin + axis.hours * HOUR;
+
+    const clip = list => list
+        .filter(item => item.end > origin && item.start < end)
+        .map(item => ({
+            ...item,
+            start: Math.max(item.start, origin),
+            end: Math.min(item.end, end)
+        }));
+
+    return {
+        boundary: series.boundary,
+        hourly: series.hourly.filter(
+            item => item.start >= origin && item.start <= end
+        ),
+        periods: clip(series.periods),
+        week: clip(series.week)
+            .map(item => ({ ...item, middle: (item.start + item.end) / 2 }))
+    };
+}
+
+/* 新北市幾乎不下雪，雪併入雨 */
+function weatherType(code, description) {
+    const text = String(description ?? "");
+
+    if (/雷/.test(text)) return "thunder";
+    if (/陣雨/.test(text)) return "showers";
+    if (/雨|雪/.test(text)) return "rain";
+    if (/霧/.test(text)) return "fog";
+    if (/陰/.test(text)) return "overcast";
+    if (/晴/.test(text) && /多雲/.test(text)) return "mostlySunny";
+    if (/晴/.test(text)) return "sunny";
+    if (/多雲/.test(text)) return "cloudy";
+
+    /* 沒有文字時用天氣現象代碼 */
+    const number = Number(code);
+
+    if (number === 1) return "sunny";
+    if (number === 2 || number === 3) return "mostlySunny";
+    if (number >= 5 && number <= 7) return "overcast";
+    if (number >= 15 && number <= 18) return "thunder";
+    if (number >= 8) return "rain";
+
+    return "cloudy";
+}
+
+function isRain(block) {
+    return ["rain", "showers", "thunder"]
+        .includes(weatherType(block.code, block.weather));
+}
+
+/* Y 軸取 5 的倍數；資料與數字要在最上面的圖示區之下 */
+function fitRange(low, high, plotHeight) {
+    let min = Math.floor(low / 5) * 5;
+    let max = Math.max(Math.ceil(high / 5) * 5, min + 5);
+
+    const pixels = degrees => degrees / (max - min) * plotHeight;
+
+    /* 圖很矮時（手機橫放）縮小留白，否則刻度會被撐大、圖示區變扁 */
+    const headroom = Math.min(HEADROOM_PX, plotHeight * 0.08);
+    const footroom = Math.min(FOOTROOM_PX, plotHeight * 0.1);
+
+    for (let step = 0; step < 20; step++) {
+        if (pixels(max - BAND_DEGREES - high) < headroom) {
+            max += 5;
+        } else if (pixels(low - min) < footroom) {
+            min -= 5;
+        } else {
+            break;
+        }
+    }
+
+    return { min, max };
+}
+
+/* 兩區共用資料範圍；隱藏的溫度也算入，切換時刻度不跳動 */
+function sharedRange(views) {
+    const values = views.flatMap(view =>
+        [...view.hourly, ...view.week]
+            .flatMap(item => [item.apparent, item.temp])
+    ).filter(Number.isFinite);
+
+    if (!values.length) return { low: 15, high: 30 };
+
+    return { low: Math.min(...values), high: Math.max(...values) };
+}
+
+/* =========================================================
+   4. 狀態
+========================================================= */
+
+/* 每次開啟都是普通模式；只記住溫度開關 */
+const state = {
+    settings: { showTemp: false, plain: true },
+    data: null,
+    charts: [],
+    panels: [],
+    axis: null,
+    scrollMode: false,
+    lastAttempt: 0,
+    error: ""
+};
+
+const mode = () => MODES[state.settings.plain ? "plain" : "icon"];
+
+function loadSettings() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+        state.settings.showTemp = saved?.showTemp === true;
+    } catch {
+        /* 瀏覽器禁止儲存時用預設值 */
+    }
+}
+
+function saveSettings() {
+    try {
+        localStorage.setItem(
+            SETTINGS_KEY,
+            JSON.stringify({ showTemp: state.settings.showTemp })
+        );
+    } catch {
+        /* 同上 */
+    }
+}
+
+/* =========================================================
+   5. 圖表裝飾
+========================================================= */
+
+function pixelOf(chart, timestamp) {
+    return chart.scales.x.getPixelForValue(toUnit(timestamp, state.axis));
+}
+
+/* 圖示區下緣：Y 軸最上面一格的底線（平常是 35 度線） */
+function bandBottom(chart) {
+    const scale = chart.scales.y;
+    return scale.getPixelForValue(scale.max - BAND_DEGREES);
+}
+
+/* 夜晚灰底：18:00 與 06:00 在 S 曲線中點 */
+function drawNight(chart) {
+    const { ctx, chartArea } = chart;
+    const { origin, hours } = state.axis;
+    const top = bandBottom(chart);
+    const bottom = chartArea.bottom;
+    const half = TWILIGHT_HOURS * HOUR;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(
+        chartArea.left, top,
+        chartArea.right - chartArea.left, bottom - top
+    );
+    ctx.clip();
+    ctx.fillStyle = NIGHT_COLOR;
+
+    /* 第 -1 天是前一晚，只露出清晨的曲線 */
+    for (let day = -1; day < hours / 24; day++) {
+        const dusk = origin + day * DAY + 12 * HOUR;
+        const dawn = dusk + 12 * HOUR;
+
+        /* 由寬到窄疊色，邊緣變成漸層，中間就是 NIGHT_COLOR */
+        for (let layer = 0; layer < EDGE_LAYERS; layer++) {
+            const grow = EDGE_SOFT_PX * (0.5 - layer / (EDGE_LAYERS - 1));
+            const left = time => pixelOf(chart, time) - grow;
+            const right = time => pixelOf(chart, time) + grow;
+
+            ctx.globalAlpha = 1 / (EDGE_LAYERS - layer);
+            ctx.beginPath();
+            ctx.moveTo(left(dusk - half), bottom);
+            ctx.bezierCurveTo(
+                left(dusk), bottom, left(dusk), top, left(dusk + half), top
+            );
+            ctx.lineTo(right(dawn - half), top);
+            ctx.bezierCurveTo(
+                right(dawn), top, right(dawn), bottom,
+                right(dawn + half), bottom
+            );
+            ctx.closePath();
+            ctx.fill();
+        }
+    }
+
+    ctx.restore();
+}
+
+function drawBackground(chart) {
+    const { ctx, chartArea } = chart;
+    const { origin, hours } = state.axis;
+    const { boundary } = chart.$view;
+    const top = chartArea.top;
+    const bottom = chartArea.bottom + PAD_BOTTOM;
+
+    const line = (timestamp, color, dash) => {
+        const x = pixelOf(chart, timestamp);
+
+        ctx.beginPath();
+        ctx.setLineDash(dash);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+        ctx.stroke();
+    };
+
+    drawNight(chart);
+    ctx.save();
+
+    for (let day = 0; day < hours / 24; day++) {
+        const sixAm = origin + day * DAY;
+
+        /* 72 小時段：午夜虛線 */
+        const midnight = sixAm + 18 * HOUR;
+
+        if (midnight < boundary) line(midnight, "#8895a7", [4, 3]);
+
+        /* 一週段：每天 06:00 實線 */
+        if (day > 0 && sixAm >= boundary) line(sixAm, "#9aa4b2", []);
+    }
+
+    ctx.restore();
+}
+
+const popColor = alpha => `rgba(${POP_RGB}, ${alpha})`;
+
+function popAlpha(pop) {
+    const ratio = Math.min(1, Math.max(0, (pop - 10) / 90));
+
+    return POP_ALPHA_MIN + ratio * (POP_ALPHA_MAX - POP_ALPHA_MIN);
+}
+
+/* 降雨機率短線畫在資料線後面；0% 或沒資料不畫 */
+function drawRainChance(chart) {
+    const { ctx, chartArea } = chart;
+    const height = chartArea.bottom - bandBottom(chart);   // 100% 在圖示區下緣
+
+    ctx.save();
+
+    for (const block of [...chart.$view.periods, ...chart.$view.week]) {
+        if (!(block.pop > 0)) continue;
+
+        const left = pixelOf(chart, block.start);
+        const space = pixelOf(chart, block.end) - left;
+        const width = Math.min(POP_WIDTH, space * 0.7);
+        const y = chartArea.bottom - Math.min(100, block.pop) / 100 * height;
+
+        ctx.fillStyle = popColor(popAlpha(block.pop));
+        ctx.fillRect(
+            left + (space - width) / 2, y - POP_THICKNESS / 2,
+            width, POP_THICKNESS
+        );
+    }
+
+    ctx.restore();
+}
+
+/* 分段記號：右邊的橫軸比例被壓縮 */
+function drawBreakMark(chart) {
+    if (!state.axis.split) return;
+
+    const { ctx, chartArea } = chart;
+    const x = pixelOf(chart, state.axis.origin + BREAK_HOURS * HOUR);
+
+    ctx.save();
+    ctx.strokeStyle = "#555";
+    ctx.lineWidth = 1.5;
+
+    const y = chartArea.bottom;
+
+    for (const shift of [-3, 3]) {
+        ctx.beginPath();
+        ctx.moveTo(x + shift - 3, y + 5);
+        ctx.lineTo(x + shift + 3, y - 5);
+        ctx.stroke();
+    }
+
+    ctx.restore();
+}
+
+/* 圖示模式：天氣圖示在最上面一格，依天氣分高、中、低三層 */
+function drawWeatherRow(chart) {
+    if (state.settings.plain) return;
+
+    const { ctx, chartArea } = chart;
+    const band = bandBottom(chart) - chartArea.top;
+    const maxSize = Math.max(11, Math.floor(band * 0.6));
+
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    for (const block of [...chart.$view.periods, ...chart.$view.week]) {
+        if (!block.weather && !block.code) continue;
+
+        const left = pixelOf(chart, block.start);
+        const width = pixelOf(chart, block.end) - left;
+
+        if (width < 12) continue;
+
+        const style = WEATHER_STYLES[weatherType(block.code, block.weather)];
+        const [glyph, color] = style[isNight(block.start) ? "night" : "day"];
+
+        const size = Math.min(20, maxSize, Math.floor(width * 0.72));
+
+        ctx.font = `${size}px weathericons`;
+        ctx.fillStyle = color;
+        ctx.fillText(
+            glyph, left + width / 2,
+            chartArea.top + band * ICON_LEVELS[style.level]
+        );
+    }
+
+    ctx.restore();
+}
+
+function drawTimeLabels(chart) {
+    const { ctx, chartArea } = chart;
+    const { origin, hours, split } = state.axis;
+    const { boundary } = chart.$view;
+    const end = origin + hours * HOUR;
+    const breakTime = origin + BREAK_HOURS * HOUR;
+
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "10px Arial, sans-serif";
+
+    for (let t = origin; t <= end; t += 3 * HOUR) {
+        const narrow = split && t > breakTime;
+
+        if (narrow && taipei(t).hour % 6 !== 0) continue;
+
+        ctx.fillStyle = isNight(t) ? HOUR_NIGHT_COLOR : HOUR_DAY_COLOR;
+        ctx.fillText(
+            pad2(taipei(t).hour),
+            pixelOf(chart, t),
+            chartArea.bottom + 10
+        );
+    }
+
+    ctx.font = "11px Arial, sans-serif";
+
+    let lastRight = -Infinity;
+
+    for (let start = getMidnight(origin); start < end; start += DAY) {
+        const text = formatDate(start);
+        const width = ctx.measureText(text).width;
+        const noon = start + 12 * HOUR;
+        let center;
+
+        if (noon >= boundary) {
+            /* 一週段：日期寫在中午下方 */
+            if (noon < origin || noon > end) continue;
+            center = pixelOf(chart, noon);
+        } else {
+            const left = pixelOf(chart, Math.max(start, origin));
+            const right = pixelOf(chart, Math.min(start + DAY, end));
+
+            if (right - left < width + 4) continue;
+            center = (left + right) / 2;
+        }
+
+        if (
+            center - width / 2 < lastRight + 4 ||
+            center + width / 2 > chart.width
+        ) {
+            continue;
+        }
+
+        lastRight = center + width / 2;
+
+        const weekend = "六日".includes(taipei(start).weekday);
+
+        ctx.fillStyle = weekend ? "#d9302c" : "#555";
+        ctx.fillText(text, center, chartArea.bottom + 26);
+    }
+
+    ctx.restore();
+}
+
+/* 數字標籤：重疊時換到另一側，仍重疊就省略 */
+function drawValueLabels(chart) {
+    const { ctx } = chart;
+    const placed = [];
+
+    const overlaps = box => placed.some(other =>
+        box.left < other.right && box.right > other.left &&
+        box.top < other.bottom && box.bottom > other.top
+    );
+
+    ctx.save();
+    ctx.font = "11px Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    chart.data.datasets.forEach((dataset, datasetIndex) => {
+        const elements = chart.getDatasetMeta(datasetIndex).data;
+
+        dataset.data.forEach((point, index) => {
+            if (!point.side || point.y === null) return;
+
+            const element = elements[index];
+            const text = String(Math.round(point.y));
+            const half = ctx.measureText(text).width / 2 + 1;
+
+            for (const side of [point.side, -point.side]) {
+                const y = element.y - side * 11;
+                const box = {
+                    left: element.x - half, right: element.x + half,
+                    top: y - 6, bottom: y + 6
+                };
+
+                if (overlaps(box)) continue;
+
+                placed.push(box);
+                ctx.fillStyle = dataset.textColor;
+                ctx.fillText(text, element.x, y);
+                break;
+            }
+        });
+    });
+
+    ctx.restore();
+}
+
+function drawMarkers(chart) {
+    const { ctx, chartArea } = chart;
+    const { origin, hours } = state.axis;
+    const bottom = chartArea.bottom + 18;
+
+    const line = (timestamp, color, width) => {
+        const x = pixelOf(chart, timestamp);
+
+        ctx.beginPath();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.moveTo(x, chartArea.top);
+        ctx.lineTo(x, bottom);
+        ctx.stroke();
+
+        return x;
+    };
+
+    ctx.save();
+
+    if (chart.$hover !== null) {
+        line(chart.$hover, "rgba(0, 0, 0, 0.25)", 1);
+    }
+
+    const now = Date.now();
+
+    if (now >= origin && now <= origin + hours * HOUR) {
+        const x = line(now, NOW_COLOR, 1.5);
+
+        if (!state.settings.plain) {
+            ctx.font = "10px Arial, sans-serif";
+            ctx.fillStyle = NOW_COLOR;
+            ctx.textAlign = "left";
+            ctx.textBaseline = "bottom";
+            ctx.fillText("現在", x + 3, chartArea.top - 2);
+        }
+    }
+
+    ctx.restore();
+}
+
+function drawYAxis(chart) {
+    const scale = chart.scales.y;
+    const unit = mode().unit;
+
+    /* 40 度以上的數字不顯示：那一格是天氣圖示區，不是預報值 */
+    const labels = scale.ticks
+        .filter(tick => tick.value < Y_LABEL_MAX)
+        .map(tick =>
+            `<span style="top:${scale.getPixelForValue(tick.value)}px">` +
+            `${tick.value}</span>`
+        );
+
+    if (unit) labels.push(`<span style="top:7px">${unit}</span>`);
+
+    chart.$yAxis.innerHTML = labels.join("");
+}
+
+const decorationPlugin = {
+    id: "decoration",
+    beforeDraw: drawBackground,
+    afterLayout: drawYAxis,
+    beforeDatasetsDraw: drawRainChance,
+    afterDatasetsDraw(chart) {
+        drawWeatherRow(chart);
+        drawTimeLabels(chart);
+        drawBreakMark(chart);
+        drawMarkers(chart);
+        drawValueLabels(chart);
+    }
+};
+
+/* =========================================================
+   6. 建立圖表
+========================================================= */
+
+/* 普通模式：有雨的時間範圍把線塗成藍色 */
+function rainGradient(base, ranges) {
+    return context => {
+        const { chart } = context;
+
+        if (!chart.chartArea || !ranges.length) return base;
+
+        const gradient =
+            chart.ctx.createLinearGradient(0, 0, chart.width, 0);
+        const offset = timestamp => Math.min(1, Math.max(
+            0, pixelOf(chart, timestamp) / chart.width
+        ));
+
+        for (const [start, end] of ranges) {
+            const from = offset(start);
+            const to = offset(end);
+
+            gradient.addColorStop(from, base);
+            gradient.addColorStop(from, RAIN_COLOR);
+            gradient.addColorStop(to, RAIN_COLOR);
+            gradient.addColorStop(to, base);
+        }
+
+        return gradient;
+    };
+}
+
+/* 相鄰的下雨範圍併成一段 */
+function mergeRanges(ranges) {
+    const merged = [];
+
+    for (const [start, end] of [...ranges].sort((a, b) => a[0] - b[0])) {
+        const last = merged[merged.length - 1];
+
+        if (last && start <= last[1]) {
+            last[1] = Math.max(last[1], end);
+        } else {
+            merged.push([start, end]);
+        }
+    }
+
+    return merged;
+}
+
+function buildDatasets(view) {
+    const { showTemp } = state.settings;
+    const breakTime = state.axis.origin + BREAK_HOURS * HOUR;
+
+    const toPoint = (time, value, side, rain) => ({
+        x: toUnit(time, state.axis),
+        y: value ?? null,
+        side,
+        rain
+    });
+
+    /* 兩條線都顯示時，數值大的標上面 */
+    const sideOf = (item, key, fallback, tie) => {
+        if (!showTemp) return fallback;
+
+        const other = key === "apparent" ? "temp" : "apparent";
+        const difference = (item[key] ?? 0) - (item[other] ?? 0);
+
+        return difference === 0 ? tie : Math.sign(difference);
+    };
+
+    /* side：1 = 數字放上方，-1 = 下方，0 = 不標數字 */
+    const hourlyPoints = key => view.hourly.map(item => {
+        const narrow = state.axis.split && item.start > breakTime;
+        const labelled = taipei(item.start).hour % (narrow ? 12 : 3) === 0;
+        const rain = view.periods.some(block =>
+            item.start >= block.start && item.start < block.end &&
+            isRain(block)
+        );
+        const side = sideOf(item, key, 1, key === "apparent" ? 1 : -1);
+
+        return toPoint(item.start, item[key], labelled ? side : 0, rain);
+    });
+
+    const weekBlocks = night =>
+        view.week.filter(item => item.night === night);
+
+    const weekPoints = (key, night) => weekBlocks(night).map(item => {
+        const outward = night ? -1 : 1;
+        const side = sideOf(
+            item, key, outward, key === "apparent" ? outward : -outward
+        );
+
+        return toPoint(item.middle, item[key], side, isRain(item));
+    });
+
+    const hourlyRain = () => mergeRanges(
+        view.periods.filter(isRain).map(item => [item.start, item.end])
+    );
+
+    /* 一週段以資料點為中心，前後各半段（12 小時）上色 */
+    const weekRain = night => mergeRanges(
+        weekBlocks(night).filter(isRain).map(
+            item => [item.middle - 12 * HOUR, item.middle + 12 * HOUR]
+        )
+    );
+
+    const dataset = (color, data, options = {}) => {
+        const ranges = options.ranges;
+        const pointColor = context =>
+            ranges && context.raw?.rain ? RAIN_COLOR : color.line;
+
+        return {
+            data,
+            textColor: color.text,
+            borderColor: ranges
+                ? rainGradient(color.line, ranges)
+                : color.line,
+            pointBackgroundColor: pointColor,
+            pointBorderColor: pointColor,
+            pointBorderWidth: 0,
+            pointRadius: 2.5,
+            borderWidth: options.width ?? 2,
+            borderDash: options.dashed ? [5, 4] : [],
+            tension: 0.15,
+            spanGaps: false,
+            clip: false
+        };
+    };
+
+    const { apparent, temp } = COLORS;
+
+    const list = [
+        dataset(apparent, hourlyPoints("apparent"),
+            { ranges: hourlyRain() }),
+        dataset(apparent, weekPoints("apparent", false),
+            { ranges: weekRain(false) }),
+        dataset(apparent, weekPoints("apparent", true),
+            { ranges: weekRain(true), dashed: true })
+    ];
+
+    if (showTemp) {
+        list.push(
+            dataset(temp, hourlyPoints("temp"), { width: 1.2 }),
+            dataset(temp, weekPoints("temp", false), { width: 1.2 }),
+            dataset(temp, weekPoints("temp", true),
+                { width: 1.2, dashed: true })
+        );
+    }
+
+    return list;
+}
+
+function createChart(panel, view, range) {
+    return new Chart(panel.canvas, {
+        type: "line",
+        data: { datasets: buildDatasets(view) },
+        plugins: [
+            {
+                id: "context",
+                beforeInit(chart) {
+                    chart.$view = view;
+                    chart.$yAxis = panel.yAxis;
+                    chart.$hover = null;
+                }
+            },
+            decorationPlugin
+        ],
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            events: [],
+            layout: {
+                padding: {
+                    top: PAD_TOP,
+                    left: PAD_LEFT,
+                    right: PAD_RIGHT,
+                    bottom: PAD_BOTTOM
+                }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: { enabled: false }
+            },
+            scales: {
+                x: { type: "linear", min: 0, max: UNITS, display: false },
+                y: {
+                    afterDataLimits(scale) {
+                        const { min, max } = fitRange(
+                            range.low,
+                            range.high,
+                            scale.chart.height - PAD_TOP - PAD_BOTTOM
+                        );
+
+                        scale.min = min;
+                        scale.max = max;
+                    },
+                    /* 刻度文字畫在左側固定欄，手機捲動時不會跑掉 */
+                    afterFit(scale) {
+                        scale.width = 0;
+                    },
+                    ticks: { stepSize: 5, display: false },
+                    grid: { color: "#e5e5e5" },
+                    border: { display: false }
+                }
+            }
+        }
+    });
+}
+
+function scrollToNow() {
+    for (const [index, panel] of state.panels.entries()) {
+        const chart = state.charts[index];
+
+        if (!chart) continue;
+
+        panel.scroller.scrollLeft =
+            pixelOf(chart, Date.now()) - panel.scroller.clientWidth * 0.2;
+    }
+}
+
+function renderCharts() {
+    hideTooltip();
+
+    if (!state.data) return;
+
+    const origin = getOrigin(Date.now());
+    const scrollMode = matchMedia(SCROLL_QUERY).matches;
+    const moveToNow =
+        origin !== state.axis?.origin ||
+        scrollMode !== state.scrollMode ||
+        !state.charts.length;
+    const scrollLeft = state.panels[0].scroller.scrollLeft;
+    const hours = axisHours(state.data, origin);
+
+    state.charts.forEach(chart => chart.destroy());
+    state.charts = [];
+    state.scrollMode = scrollMode;
+    state.axis = {
+        origin,
+        hours,
+        split: !scrollMode && hours > BREAK_HOURS
+    };
+    document.body.classList.toggle("scroll-mode", scrollMode);
+
+    for (const panel of state.panels) {
+        panel.box.style.width = scrollMode
+            ? `${hours / 24 * SCROLL_DAY_PX + PAD_LEFT + PAD_RIGHT}px`
+            : "100%";
+    }
+
+    const views = state.data.map(series => clipToAxis(series, state.axis));
+    const range = sharedRange(views);
+
+    state.charts = views.map(
+        (view, index) => createChart(state.panels[index], view, range)
+    );
+
+    if (scrollMode) {
+        if (moveToNow) {
+            scrollToNow();
+        } else {
+            state.panels.forEach(
+                panel => panel.scroller.scrollLeft = scrollLeft
+            );
+        }
+    }
+}
+
+/* =========================================================
+   7. 停留提示
+========================================================= */
+
+function describeAt(view, time, plain, showTemp) {
+    const unit = plain ? "" : MODES.icon.unit;
+    const weekBlock = view.week.find(
+        item => time >= item.start && time < item.end
+    );
+    const period = view.periods.find(
+        item => time >= item.start && time < item.end
+    );
+
+    let nearest = null;
+
+    for (const item of view.hourly) {
+        const distance = Math.abs(item.start - time);
+        const reach = period && item.start <= time ? 3 * HOUR : 1.5 * HOUR;
+
+        if (
+            distance <= reach &&
+            (!nearest || distance < Math.abs(nearest.start - time))
+        ) {
+            nearest = item;
+        }
+    }
+
+    const item = weekBlock ?? nearest;
+
+    if (!item) return null;
+
+    const suffix = weekBlock ? (weekBlock.night ? "低溫" : "高溫") : "";
+    const lines = [
+        weekBlock
+            ? `${formatDate(item.start)} ${weekBlock.night ? "晚上" : "白天"}`
+            : `${formatDate(item.start)} ${formatClock(item.start)}`
+    ];
+
+    /* 普通模式只顯示數值，不寫指標名稱 */
+    const valueLine = (name, value) => plain
+        ? `${value ?? "-"}`
+        : `${name}${suffix} ${value ?? "-"}${unit}`;
+
+    lines.push(valueLine("體感", item.apparent));
+
+    if (showTemp) {
+        lines.push(valueLine("溫度", item.temp));
+    }
+
+    const block = weekBlock ?? period;
+
+    if (block?.weather) {
+        const pop = block.pop === null || block.pop === undefined
+            ? ""
+            : `・降雨機率 ${block.pop}%`;
+
+        lines.push(
+            `${formatClock(block.start)}–${formatClock(block.end)} ` +
+            `${block.weather}${pop}`
+        );
+    }
+
+    if (!plain) {
+        lines.push(weekBlock ? "一週預報" : "72 小時預報");
+    }
+
+    return { anchor: weekBlock ? weekBlock.middle : item.start, lines };
+}
+
+function hideTooltip() {
+    document.getElementById("tooltip").hidden = true;
+
+    for (const chart of state.charts) {
+        if (chart.$hover !== null) {
+            chart.$hover = null;
+            chart.draw();
+        }
+    }
+}
+
+function showTooltip(index, event) {
+    const chart = state.charts[index];
+
+    if (!chart) return;
+
+    const rect = chart.canvas.getBoundingClientRect();
+    const unit = chart.scales.x.getValueForPixel(event.clientX - rect.left);
+
+    hideTooltip();
+
+    const result = describeAt(
+        chart.$view,
+        fromUnit(unit, state.axis),
+        state.settings.plain,
+        state.settings.showTemp
+    );
+
+    if (!result) return;
+
+    chart.$hover = result.anchor;
+    chart.draw();
+
+    const tooltip = document.getElementById("tooltip");
+
+    tooltip.replaceChildren(...result.lines.map(text => {
+        const line = document.createElement("div");
+        line.textContent = text;
+        return line;
+    }));
+    tooltip.hidden = false;
+
+    const left = event.clientX + 14 + tooltip.offsetWidth > innerWidth
+        ? event.clientX - 14 - tooltip.offsetWidth
+        : event.clientX + 14;
+    const top = Math.min(
+        event.clientY + 12, innerHeight - tooltip.offsetHeight - 4
+    );
+
+    tooltip.style.left = `${Math.max(4, left)}px`;
+    tooltip.style.top = `${Math.max(4, top)}px`;
+}
+
+/* =========================================================
+   8. 畫面與操作
+========================================================= */
+
+function createPanels() {
+    const main = document.getElementById("panels");
+
+    state.panels = AREAS.map(area => {
+        const section = document.createElement("section");
+
+        section.className = "panel";
+        section.innerHTML = `
+            <div class="panel-head">
+                <button class="mode-toggle" type="button" aria-label="${area.label}">
+                    <svg class="area-icon" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="1.8"
+                        stroke-linecap="round" stroke-linejoin="round">${area.icon}</svg>
+                    <span class="legend"></span>
+                </button>
+                <span class="status"></span>
+            </div>
+            <div class="chart-row">
+                <div class="y-axis"></div>
+                <div class="scroller">
+                    <div class="canvas-box"><canvas></canvas></div>
+                </div>
+            </div>`;
+        main.append(section);
+
+        return {
+            button: section.querySelector(".mode-toggle"),
+            legend: section.querySelector(".legend"),
+            status: section.querySelector(".status"),
+            yAxis: section.querySelector(".y-axis"),
+            scroller: section.querySelector(".scroller"),
+            box: section.querySelector(".canvas-box"),
+            canvas: section.querySelector("canvas")
+        };
+    });
+}
+
+function showStatus() {
+    let text = "";
+
+    if (state.error) {
+        const head = state.data ? "更新失敗，顯示舊資料" : "資料載入失敗";
+
+        text = state.settings.plain
+            ? (state.data ? "同步失敗" : "讀取失敗")
+            : `${head}：${state.error}`;
+    }
+
+    state.panels.forEach(panel => panel.status.textContent = text);
+}
+
+function applySettings() {
+    const { plain, showTemp } = state.settings;
+    const current = mode();
+
+    document.body.classList.toggle("plain", plain);
+    document.title = current.title;
+    document.getElementById("favicon").href =
+        "data:image/svg+xml," + encodeURIComponent(
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>" +
+            current.favicon + "</svg>"
+        );
+
+    const legendItem = (color, name, style = "solid") =>
+        `<span class="legend-item"><span class="legend-line" ` +
+        `style="border-top-style:${style};border-color:${color.line}">` +
+        `</span>${name}</span>`;
+
+    const legend =
+        legendItem(COLORS.apparent, "體感溫度 (°C)") +
+        (showTemp ? legendItem(COLORS.temp, "溫度 (°C)") : "") +
+        legendItem(COLORS.apparent, "虛線＝低值", "dashed") +
+        legendItem({ line: popColor(0.6) }, "降雨機率");
+
+    state.panels.forEach(panel => panel.legend.innerHTML = legend);
+
+    document.getElementById("option-temp").checked = showTemp;
+    document.getElementById("option-plain").checked = plain;
+    document.getElementById("option-temp-text").textContent =
+        plain ? "顯示第二條線" : "顯示溫度";
+
+    showStatus();
+    renderCharts();
+}
+
+function updateSetting(name, value) {
+    state.settings[name] = value;
+    saveSettings();
+    applySettings();
+}
+
+function setMenu(open) {
+    document.getElementById("menu").hidden = !open;
+    document.getElementById("menu-button")
+        .setAttribute("aria-expanded", String(open));
+
+    if (!open) document.getElementById("color-key").open = false;
+}
+
+function togglePlain() {
+    setMenu(false);
+    updateSetting("plain", !state.settings.plain);
+}
+
+function bindEvents() {
+    const menu = document.getElementById("menu");
+    const menuButton = document.getElementById("menu-button");
+
+    document.getElementById("color-key-list").innerHTML =
+        [
+            ["無雨", COLORS.apparent.line],
+            ["有雨", RAIN_COLOR],
+            ["短線：越高越深，機率越高", popColor(0.6)]
+        ]
+            .map(([name, color]) =>
+                `<div class="key-item"><i style="background:${color}"></i>` +
+                `${name}</div>`
+            )
+            .join("");
+
+    menuButton.addEventListener("click", () => setMenu(menu.hidden));
+
+    document.getElementById("option-temp").addEventListener(
+        "change", event => updateSetting("showTemp", event.target.checked)
+    );
+    document.getElementById("option-plain").addEventListener(
+        "change", event => updateSetting("plain", event.target.checked)
+    );
+
+    document.addEventListener("pointerdown", event => {
+        if (!menu.contains(event.target) && event.target !== menuButton) {
+            setMenu(false);
+        }
+
+        if (event.target.tagName !== "CANVAS") hideTooltip();
+    });
+
+    /* 空白鍵一律切換模式，焦點在按鈕上也一樣 */
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+            setMenu(false);
+            hideTooltip();
+        }
+
+        if (event.code !== "Space") return;
+
+        event.preventDefault();
+
+        if (!event.repeat) togglePlain();
+    });
+    document.addEventListener("keyup", event => {
+        if (event.code === "Space") event.preventDefault();
+    });
+
+    state.panels.forEach((panel, index) => {
+        panel.button.addEventListener("click", togglePlain);
+
+        panel.canvas.addEventListener("pointermove", event => {
+            if (event.pointerType === "mouse") showTooltip(index, event);
+        });
+        panel.canvas.addEventListener("pointerleave", event => {
+            if (event.pointerType === "mouse") hideTooltip();
+        });
+        /* click 只在「點一下」時觸發，左右滑動不會觸發 */
+        panel.canvas.addEventListener(
+            "click", event => showTooltip(index, event)
+        );
+
+        /* 手機：兩區一起捲動 */
+        panel.scroller.addEventListener("scroll", () => {
+            hideTooltip();
+
+            for (const other of state.panels) {
+                const difference =
+                    other.scroller.scrollLeft - panel.scroller.scrollLeft;
+
+                if (other !== panel && Math.abs(difference) > 1) {
+                    other.scroller.scrollLeft = panel.scroller.scrollLeft;
+                }
+            }
+        }, { passive: true });
+    });
+
+    matchMedia(SCROLL_QUERY).addEventListener("change", renderCharts);
+}
+
+/* =========================================================
+   9. 取得資料與自動更新
+========================================================= */
+
+async function loadJSON(url) {
+    const response = await fetch(url, { cache: "no-cache" });
+
+    if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+    }
+
+    return response.json();
+}
+
+async function refresh() {
+    state.lastAttempt = Date.now();
+
+    try {
+        const [json3, json7] = await Promise.all([
+            loadJSON(DATA_3D),
+            loadJSON(DATA_7D)
+        ]);
+
+        state.data = AREAS.map(area => {
+            const series = buildSeries(
+                findLocation(json3, area.name),
+                findLocation(json7, area.name)
+            );
+
+            if (!series.hourly.length && !series.week.length) {
+                throw new Error(`${area.label} 沒有預報資料`);
+            }
+
+            return series;
+        });
+        state.error = "";
+        showStatus();
+        renderCharts();
+    } catch (error) {
+        console.error(error);
+        state.error = error.message;
+        showStatus();
+    }
+}
+
+/* 每分鐘移動「現在」線；到 06:00 換起點；每 30 分鐘重抓資料 */
+function tick() {
+    if (state.axis && getOrigin(Date.now()) !== state.axis.origin) {
+        renderCharts();
+    } else {
+        state.charts.forEach(chart => chart.draw());
+    }
+
+    if (Date.now() - state.lastAttempt >= REFRESH_MS) refresh();
+}
+
+function main() {
+    createPanels();
+    loadSettings();
+    bindEvents();
+    applySettings();
+
+    /* 圖示字型載入完成後重畫一次 */
+    document.fonts.load("20px weathericons", "")
+        .then(() => state.charts.forEach(chart => chart.draw()))
+        .catch(error => console.error(error));
+
+    refresh();
+
+    setInterval(tick, 60 * 1000);
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) tick();
+    });
+}
+
+if (typeof document !== "undefined") {
+    main();
+}
+</script>
+
+</body>
+</html>
